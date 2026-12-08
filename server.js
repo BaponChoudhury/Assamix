@@ -54,7 +54,7 @@ app.use('/api/admin', require('./src/routes/admin'));
 app.use('/api', require('./src/routes/api'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { maxAge: '30d' }));
+app.use('/uploads', express.static(require('./src/paths').UPLOAD_DIR, { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: '1h' }));
 app.use((req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '404.html')));
 

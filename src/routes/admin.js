@@ -9,7 +9,7 @@ const { orderWithItems } = require('../store');
 const auth = require('../auth');
 
 const router = express.Router();
-const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads');
+const { UPLOAD_DIR } = require('../paths');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
