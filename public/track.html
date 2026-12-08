@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track your order — Assamix</title>
+<meta name="description" content="Track your Assamix order.">
+<link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<script src="/js/common.js"></script>
+</head>
+<body data-page="track">
+<div id="site-header"></div>
+<div class="page-head"><div class="container"><div class="crumbs"><a href="/">Home</a> / Track order</div><h1>Track your order</h1><p>Enter the order number from your confirmation and the mobile number used at checkout.</p></div></div>
+<div class="container" style="padding:2.5rem 0 4rem;max-width:760px">
+  <form class="card" id="track-form">
+    <div class="grid-2">
+      <div class="field"><label for="order">Order number</label><input id="order" name="order" placeholder="AMX-20260101-ABC123" required></div>
+      <div class="field"><label for="phone">Mobile number</label><input id="phone" name="phone" type="tel" inputmode="numeric" required></div>
+    </div>
+    <button class="btn" type="submit">Track order</button>
+  </form>
+  <div id="result" style="margin-top:1.2rem"></div>
+</div>
+<div id="site-footer"></div>
+<script>
+(() => {
+  const { api, rupees, esc } = Assamix;
+  const form = document.getElementById('track-form');
+  const out = document.getElementById('result');
+  const LABELS = { pending_payment: 'Awaiting payment', paid: 'Confirmed', processing: 'Being packed', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', failed: 'Payment failed' };
+  const STEPS = ['paid', 'processing', 'shipped', 'delivered'];
+  const params = new URLSearchParams(location.search);
+  if (params.get('order')) form.order.value = params.get('order');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    out.innerHTML = '<div class="skeleton" style="height:180px"></div>';
+    try {
+      const o = await api(`/orders/track?order=${encodeURIComponent(form.order.value.trim())}&phone=${encodeURIComponent(form.phone.value.trim())}`);
+      const idx = STEPS.indexOf(o.status);
+      out.innerHTML = `<div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+          <h3 style="margin:0">${esc(o.order_number)}</h3><span class="status-pill status-${esc(o.status)}">${LABELS[o.status] || esc(o.status)}</span>
+        </div>
+        <p class="muted" style="font-size:.9rem">Placed on ${new Date(o.created_at.replace(' ', 'T') + 'Z').toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+        ${idx >= 0 ? `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin:1.2rem 0">${STEPS.map((s, i) => `
+          <div style="text-align:center;font-size:.8rem;font-weight:600;color:${i <= idx ? 'var(--green)' : 'var(--muted)'}">
+            <div style="height:6px;border-radius:3px;background:${i <= idx ? 'var(--green)' : 'var(--line)'};margin-bottom:.4rem"></div>${LABELS[s]}</div>`).join('')}</div>` : ''}
+        ${o.tracking_info ? `<div class="alert alert-ok"><strong>Shipping update:</strong> ${esc(o.tracking_info)}</div>` : ''}
+        <div class="mini-items">${o.items.map((i) => `<div><span>${esc(i.name)} ${i.unit ? `(${esc(i.unit)})` : ''} × ${i.quantity}</span><span>${rupees(i.price * i.quantity)}</span></div>`).join('')}</div>
+        <div class="summary-row total"><span>Total</span><span>${rupees(o.total)}</span></div>
+      </div>`;
+    } catch (err) {
+      out.innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`;
+    }
+  });
+  if (params.get('order') && params.get('phone')) { form.phone.value = params.get('phone'); form.requestSubmit(); }
+})();
+</script>
+</body>
+</html>

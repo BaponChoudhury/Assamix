@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact Us — Assamix</title>
+<meta name="description" content="Contact Us — Assamix">
+<link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<script src="/js/common.js"></script>
+</head>
+<body data-page="contact">
+<div id="site-header"></div>
+<div class="page-head"><div class="container"><div class="crumbs"><a href="/">Home</a> / Contact Us</div><h1>Contact Us</h1><p>Last updated: 8 December 2026</p></div></div>
+<div class="container prose">
+<p>We'd love to hear from you — questions about an order, bulk/wholesale enquiries or feedback.</p>
+<div class="card" id="contact-card">
+  <p><strong>[Legal business name]</strong><br>[Street address]<br>[City], Assam – [PIN code]</p>
+  <div id="contact-lines"></div>
+  <p class="muted" style="font-size:.9rem;margin:0">Support hours: Monday–Saturday, 10 am – 6 pm IST</p>
+</div>
+<script>
+Assamix.config.then((c) => {
+  const e = Assamix.esc;
+  document.getElementById('contact-lines').innerHTML = [
+    c.contact_phone && `<p>📞 Phone: <a href="tel:${e(c.contact_phone)}">${e(c.contact_phone)}</a></p>`,
+    c.whatsapp && `<p>💬 WhatsApp: <a href="https://wa.me/${e(String(c.whatsapp).replace(/\D/g, ''))}" target="_blank" rel="noopener">${e(c.whatsapp)}</a></p>`,
+    c.contact_email && `<p>✉️ Email: <a href="mailto:${e(c.contact_email)}">${e(c.contact_email)}</a></p>`,
+  ].filter(Boolean).join('') || '<p class="muted">Add your phone, WhatsApp and email in Admin → Settings.</p>';
+});
+</script>
+</div>
+<div id="site-footer"></div>
+</body>
+</html>

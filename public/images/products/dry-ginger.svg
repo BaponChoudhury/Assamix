@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#fbf3e2"/><stop offset="1" stop-color="#ecd9b4"/></radialGradient>
+    <g id="s"><ellipse rx="58" ry="40" fill="#c99a52"/><ellipse rx="44" ry="28" fill="#e3c07e"/><path d="M-30 0c20-8 40-8 60 0M-24 10c16-5 32-5 48 0M-24 -10c16-5 32-5 48 0" stroke="#b88743" stroke-width="2" fill="none"/></g>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <rect x="28" y="28" width="744" height="744" rx="24" fill="none" stroke="#c9a14a" stroke-width="4"/>
+  <ellipse cx="400" cy="620" rx="270" ry="30" fill="#000" opacity=".1"/>
+  <path d="M220 520c-30-60 20-110 80-100 20-50 90-60 120-20 40-30 110-10 115 50 50 10 70 70 30 100-40 40-130 20-170 20s-150 20-175-50z" fill="#b5853f"/>
+  <path d="M260 500c30-20 80-10 110 0M420 470c30-10 60 0 80 20" stroke="#8c5f26" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <use href="#s" x="250" y="590" transform="rotate(-15 250 590)"/>
+  <use href="#s" x="400" y="610" transform="rotate(8 400 610)"/>
+  <use href="#s" x="550" y="590" transform="rotate(20 550 590)"/>
+  <path d="M560 380c40-50 100-60 130-40-20 40-80 70-130 40z" fill="#4f7d2a"/><path d="M560 380c40-20 80-30 120-35" stroke="#2f5516" stroke-width="3" fill="none"/>
+  <text x="400" y="190" text-anchor="middle" font-family="Georgia, serif" font-size="64" font-weight="700" fill="#7a1631">Dry Ginger</text>
+  <text x="400" y="245" text-anchor="middle" font-family="Georgia, serif" font-size="28" fill="#8a6a2a" letter-spacing="6">SUN-DRIED · NORTH-EAST</text>
+</svg>

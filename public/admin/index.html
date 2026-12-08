@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin — Assamix</title>
+<link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+
+<div id="login-view" class="login-wrap hidden">
+  <form class="card login-card" id="login-form">
+    <div class="brand" style="justify-content:center;margin-bottom:1rem"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#c9a14a" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/></svg></span><span>Assamix<small>ADMIN</small></span></div>
+    <div id="login-error"></div>
+    <div class="field"><label for="lu">Username</label><input id="lu" name="username" autocomplete="username" required></div>
+    <div class="field"><label for="lp">Password</label><input id="lp" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn btn-block" type="submit">Sign in</button>
+  </form>
+</div>
+
+<div id="app-view" class="admin hidden">
+  <aside class="sidebar">
+    <a class="brand" href="/" target="_blank" title="View store"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#c9a14a" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/></svg></span><span>Assamix<small>ADMIN</small></span></a>
+    <nav>
+      <a href="#dashboard" data-view="dashboard">📊 Dashboard</a>
+      <a href="#orders" data-view="orders">📦 Orders</a>
+      <a href="#products" data-view="products">🍃 Products</a>
+      <a href="#categories" data-view="categories">🗂️ Categories</a>
+      <a href="#settings" data-view="settings">⚙️ Settings</a>
+    </nav>
+    <div class="sidebar-foot">
+      <a href="/" target="_blank">↗ View store</a>
+      <button class="link-btn" id="logout">Sign out</button>
+    </div>
+  </aside>
+  <main class="main" id="main"></main>
+</div>
+
+<dialog id="modal"><div id="modal-body"></div></dialog>
+<div class="toast"></div>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

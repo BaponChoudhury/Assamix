@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assamix — The Real Taste of Assam | Assam Tea, Brown Rice &amp; More</title>
+<meta name="description" content="Buy 100% Assam CTC tea, organic brown rice, dry ginger and more agri products direct from Assam. Secure online payment via Razorpay.">
+<link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<script src="/js/common.js"></script>
+</head>
+<body data-page="home">
+<div id="site-header"></div>
+
+<section class="hero">
+  <div class="hero-bg" role="img" aria-label="Assamix Fresh Tea pouch in a misty Assam tea garden"></div>
+  <div class="container">
+    <div class="hero-content">
+      <span class="eyebrow">Direct from the Brahmaputra valley</span>
+      <h1>The <em>real taste</em> of Assam, in every cup.</h1>
+      <p>Bold 100% Assam CTC tea, unpolished brown rice, sun-dried ginger and more — honest produce from the farms and gardens of Assam, delivered to your door.</p>
+      <div class="hero-actions">
+        <a class="btn btn-gold" href="/shop">Shop now</a>
+        <a class="btn btn-outline" href="/shop?category=assam-tea">Explore Assam Tea</a>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="gamosa"></div>
+
+<div class="section-alt" style="padding:0">
+  <div class="container trust">
+    <div class="trust-item"><span class="ti-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/></svg></span><div><strong>100% from Assam</strong><span>Sourced at origin</span></div></div>
+    <div class="trust-item"><span class="ti-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><div><strong>Secure payments</strong><span>UPI, cards &amp; netbanking</span></div></div>
+    <div class="trust-item"><span class="ti-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span><div><strong>Pan-India delivery</strong><span id="ship-line">Fast &amp; tracked</span></div></div>
+    <div class="trust-item"><span class="ti-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span><div><strong>Freshly packed</strong><span>Small batches</span></div></div>
+  </div>
+</div>
+
+<section>
+  <div class="container">
+    <div class="section-head"><span class="eyebrow">Bestsellers</span><h2>Loved across India</h2><p>Hand-picked favourites from our farms and tea gardens.</p></div>
+    <div class="product-grid" id="featured">
+      <div class="skeleton" style="height:360px"></div><div class="skeleton" style="height:360px"></div><div class="skeleton" style="height:360px"></div>
+    </div>
+    <p class="center" style="margin-top:2rem"><a class="btn btn-outline" href="/shop">View all products</a></p>
+  </div>
+</section>
+
+<section class="section-alt">
+  <div class="container">
+    <div class="section-head"><span class="eyebrow">Categories</span><h2>Shop by category</h2></div>
+    <div class="cat-grid" id="categories"></div>
+  </div>
+</section>
+
+<section id="story">
+  <div class="container story">
+    <div class="story-img" role="img" aria-label="Assam tea gardens at sunrise"></div>
+    <div>
+      <span class="eyebrow">Our story</span>
+      <h2>Grown in Assam. Packed with pride.</h2>
+      <p>Assamix began with a simple idea: the tea, rice and spices our families have enjoyed for generations deserve to reach every Indian kitchen — fresh, honest and fairly priced.</p>
+      <ul>
+        <li>Sourced directly from gardens and small farmers across Assam</li>
+        <li>No artificial colour, flavour or polish — just the real thing</li>
+        <li>Packed in small batches to lock in freshness</li>
+        <li>Fair prices for growers, fair prices for you</li>
+      </ul>
+      <a class="btn" href="/shop">Taste the difference</a>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="container">
+    <div class="cta-band">
+      <div><h2>Can't find your order?</h2><p>Track it with your order number and phone number — no account needed.</p></div>
+      <a class="btn btn-gold" href="/track">Track your order</a>
+    </div>
+  </div>
+</section>
+
+<div id="site-footer"></div>
+<script>
+(async () => {
+  const { api, productCard, esc, rupees, config } = Assamix;
+  const [featured, cats, cfg] = await Promise.all([api('/products?featured=1'), api('/categories'), config]);
+  const list = featured.length ? featured : await api('/products');
+  document.getElementById('featured').innerHTML = list.slice(0, 8).map(productCard).join('') || '<p class="muted center">Products coming soon.</p>';
+  document.getElementById('categories').innerHTML = cats.filter((c) => c.product_count > 0).map((c) => `
+    <a class="cat-card" href="/shop?category=${encodeURIComponent(c.slug)}">
+      <h3>${esc(c.name)}</h3><p>${esc(c.description)}</p>
+      <span class="count">${c.product_count} product${c.product_count === 1 ? '' : 's'} →</span>
+    </a>`).join('');
+  if (cfg.free_shipping_above) document.getElementById('ship-line').textContent = `Free above ${rupees(cfg.free_shipping_above)}`;
+})();
+</script>
+</body>
+</html>

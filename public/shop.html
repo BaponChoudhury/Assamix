@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop — Assamix</title>
+<meta name="description" content="Shop Assam tea, rice, spices and more from Assamix.">
+<link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<script src="/js/common.js"></script>
+</head>
+<body data-page="shop">
+<div id="site-header"></div>
+<div class="page-head"><div class="container"><div class="crumbs"><a href="/">Home</a> / Shop</div><h1 id="shop-title">All products</h1><p id="shop-sub">Fresh from Assam to your kitchen.</p></div></div>
+<div class="container shop-layout">
+  <aside class="filters">
+    <h4>Categories</h4>
+    <ul class="filter-list" id="cat-filter"></ul>
+  </aside>
+  <div>
+    <div class="shop-toolbar">
+      <input type="search" id="q" placeholder="Search products…" aria-label="Search products">
+      <select id="sort" aria-label="Sort">
+        <option value="">Featured</option>
+        <option value="price_asc">Price: low to high</option>
+        <option value="price_desc">Price: high to low</option>
+        <option value="newest">Newest</option>
+      </select>
+    </div>
+    <div class="product-grid" id="grid"></div>
+  </div>
+</div>
+<div id="site-footer"></div>
+<script>
+(async () => {
+  const { api, productCard, esc } = Assamix;
+  const params = new URLSearchParams(location.search);
+  const state = { category: params.get('category') || '', q: params.get('q') || '', sort: params.get('sort') || '' };
+  const qEl = document.getElementById('q'), sortEl = document.getElementById('sort');
+  qEl.value = state.q; sortEl.value = state.sort;
+  const cats = await api('/categories');
+  const visible = cats.filter((c) => c.product_count > 0);
+  const total = visible.reduce((n, c) => n + c.product_count, 0);
+
+  function renderCats() {
+    document.getElementById('cat-filter').innerHTML =
+      `<li><a href="#" data-cat="" class="${state.category ? '' : 'active'}">All products <span class="n">${total}</span></a></li>` +
+      visible.map((c) => `<li><a href="#" data-cat="${esc(c.slug)}" class="${state.category === c.slug ? 'active' : ''}">${esc(c.name)} <span class="n">${c.product_count}</span></a></li>`).join('');
+    const cur = cats.find((c) => c.slug === state.category);
+    document.getElementById('shop-title').textContent = cur ? cur.name : 'All products';
+    document.getElementById('shop-sub').textContent = cur ? cur.description : 'Fresh from Assam to your kitchen.';
+  }
+  async function load() {
+    const qs = new URLSearchParams(Object.entries(state).filter(([, v]) => v));
+    history.replaceState(null, '', '/shop' + (qs.toString() ? '?' + qs : ''));
+    renderCats();
+    const grid = document.getElementById('grid');
+    const items = await api('/products?' + qs);
+    grid.innerHTML = items.length ? items.map(productCard).join('') : '<div class="empty muted" style="grid-column:1/-1">No products match your search.</div>';
+  }
+  document.getElementById('cat-filter').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-cat]'); if (!a) return; e.preventDefault();
+    state.category = a.dataset.cat; load();
+  });
+  let t; qEl.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.q = qEl.value.trim(); load(); }, 250); });
+  sortEl.addEventListener('change', () => { state.sort = sortEl.value; load(); });
+  load();
+})();
+</script>
+</body>
+</html>

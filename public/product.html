@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product — Assamix</title>
+<meta name="description" content="Assamix products — direct from Assam.">
+<link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<script src="/js/common.js"></script>
+</head>
+<body data-page="shop">
+<div id="site-header"></div>
+<div class="container" id="pdp-root"><div class="pdp"><div class="skeleton" style="aspect-ratio:1"></div><div class="skeleton" style="height:320px"></div></div></div>
+<section class="section-alt hidden" id="related-wrap"><div class="container"><div class="section-head"><h2>You may also like</h2></div><div class="product-grid" id="related"></div></div></section>
+<div id="site-footer"></div>
+<script>
+(async () => {
+  const { api, productCard, esc, rupees, cart, toast } = Assamix;
+  const slug = new URLSearchParams(location.search).get('slug');
+  const root = document.getElementById('pdp-root');
+  let p;
+  try { p = await api('/products/' + encodeURIComponent(slug || '')); }
+  catch { root.innerHTML = '<div class="empty"><h2>Product not found</h2><p class="muted">It may have been removed.</p><a class="btn" href="/shop">Back to shop</a></div>'; return; }
+  document.title = `${p.name} — Assamix`;
+  const off = p.mrp && p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0;
+  const stock = p.stock <= 0 ? '<span class="stock-note out">Out of stock</span>'
+    : p.stock <= 10 ? `<span class="stock-note low">Only ${p.stock} left — order soon</span>` : '<span class="stock-note in">● In stock</span>';
+  root.innerHTML = `
+    <div class="crumbs" style="color:var(--muted);padding-top:1.5rem"><a href="/" style="color:var(--muted)">Home</a> / <a href="/shop" style="color:var(--muted)">Shop</a>${p.category_slug ? ` / <a href="/shop?category=${esc(p.category_slug)}" style="color:var(--muted)">${esc(p.category_name)}</a>` : ''}</div>
+    <div class="pdp" style="padding-top:1rem">
+      <div class="pdp-img"><img src="${esc(p.image || '/images/products/placeholder.svg')}" alt="${esc(p.name)}"></div>
+      <div>
+        ${p.category_name ? `<span class="eyebrow">${esc(p.category_name)}</span>` : ''}
+        <h1 style="font-size:clamp(1.7rem,3vw,2.4rem)">${esc(p.name)}</h1>
+        ${p.unit ? `<p class="muted" style="margin-top:-.3rem">Net weight: <strong>${esc(p.unit)}</strong></p>` : ''}
+        <div><span class="price">${rupees(p.price)}</span>${off ? `<span class="mrp">MRP ${rupees(p.mrp)}</span><span class="save">Save ${off}%</span>` : ''}</div>
+        <p class="muted" style="font-size:.82rem;margin-top:.2rem">Inclusive of all taxes</p>
+        <p style="font-size:1.05rem">${esc(p.short_description)}</p>
+        ${stock}
+        <div class="buy-row">
+          <div class="qty"><button type="button" data-step="-1" aria-label="Decrease">−</button><input id="qty" type="number" min="1" max="${Math.max(1, Math.min(50, p.stock))}" value="1" aria-label="Quantity"><button type="button" data-step="1" aria-label="Increase">+</button></div>
+          <button class="btn" id="add" ${p.stock <= 0 ? 'disabled' : ''}>Add to cart</button>
+          <button class="btn btn-gold" id="buy" ${p.stock <= 0 ? 'disabled' : ''}>Buy now</button>
+        </div>
+        <div class="perks"><div>🚚 Delivery across India in 4–7 working days</div><div>🔒 Secure checkout with UPI, cards &amp; netbanking via Razorpay</div><div>🌿 Sourced directly from Assam</div></div>
+        ${p.description ? `<h3 style="margin-top:2rem">About this product</h3><div class="pdp-desc">${esc(p.description)}</div>` : ''}
+      </div>
+    </div>`;
+  const qty = document.getElementById('qty');
+  root.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
+    qty.value = Math.max(1, Math.min(Number(qty.max), Number(qty.value) + Number(b.dataset.step)));
+  }));
+  const getQty = () => Math.max(1, Math.min(Number(qty.max), Math.floor(Number(qty.value) || 1)));
+  document.getElementById('add').addEventListener('click', () => { cart.add(p.id, getQty()); toast('Added to your cart <a href="/cart">View cart →</a>'); });
+  document.getElementById('buy').addEventListener('click', () => { cart.add(p.id, getQty()); location.href = '/checkout'; });
+  if (p.related.length) {
+    document.getElementById('related').innerHTML = p.related.map(productCard).join('');
+    document.getElementById('related-wrap').classList.remove('hidden');
+  }
+})();
+</script>
+</body>
+</html>

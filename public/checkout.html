@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout — Assamix</title>
+<meta name="description" content="Secure checkout with Razorpay.">
+<link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<script src="/js/common.js"></script>
+</head>
+<body data-page="checkout">
+<div id="site-header"></div>
+<div class="page-head"><div class="container"><div class="crumbs"><a href="/">Home</a> / <a href="/cart">Cart</a> / Checkout</div><h1>Checkout</h1></div></div>
+<div class="container">
+  <form class="cart-layout" id="checkout-form" novalidate>
+    <div class="card">
+      <div id="form-alert"></div>
+      <h3>Contact details</h3>
+      <div class="field"><label for="name">Full name</label><input id="name" name="name" autocomplete="name" required></div>
+      <div class="grid-2">
+        <div class="field"><label for="phone">Mobile number</label><input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10-digit mobile" required></div>
+        <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required></div>
+      </div>
+      <h3 style="margin-top:1rem">Delivery address</h3>
+      <div class="field"><label for="address_line1">House / flat, street</label><input id="address_line1" name="address_line1" autocomplete="address-line1" required></div>
+      <div class="field"><label for="address_line2">Area, landmark <span class="muted">(optional)</span></label><input id="address_line2" name="address_line2" autocomplete="address-line2"></div>
+      <div class="grid-2">
+        <div class="field"><label for="city">City / town</label><input id="city" name="city" autocomplete="address-level2" required></div>
+        <div class="field"><label for="pincode">PIN code</label><input id="pincode" name="pincode" inputmode="numeric" maxlength="6" autocomplete="postal-code" required></div>
+      </div>
+      <div class="field"><label for="state">State</label><select id="state" name="state" required></select></div>
+      <div class="field"><label for="notes">Order notes <span class="muted">(optional)</span></label><textarea id="notes" name="notes" rows="2" placeholder="Delivery instructions, gift message…"></textarea></div>
+    </div>
+    <div class="card" id="summary"><div class="skeleton" style="height:220px"></div></div>
+  </form>
+</div>
+<div id="site-footer"></div>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(async () => {
+  const { api, cart, rupees, esc, icons, config } = Assamix;
+  const STATES = ['Andaman and Nicobar Islands','Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chandigarh','Chhattisgarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu and Kashmir','Jharkhand','Karnataka','Kerala','Ladakh','Lakshadweep','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal'];
+  const SAVED = 'assamix_customer_v1';
+  const form = document.getElementById('checkout-form');
+  const alertBox = document.getElementById('form-alert');
+  form.state.innerHTML = '<option value="">Select state</option>' + STATES.map((s) => `<option>${s}</option>`).join('');
+  try { const s = JSON.parse(localStorage.getItem(SAVED) || '{}'); for (const [k, v] of Object.entries(s)) if (form[k] && k !== 'notes') form[k].value = v; } catch {}
+
+  const items = cart.get();
+  if (!items.length) { location.href = '/cart'; return; }
+  const [q, cfg] = await Promise.all([api('/cart/quote', { method: 'POST', body: { items } }), config]);
+  if (!q.items.length || q.problems.length) { location.href = '/cart'; return; }
+
+  document.getElementById('summary').innerHTML = `
+    <h3>Your order</h3>
+    <div class="mini-items">${q.items.map((i) => `<div><span>${esc(i.name)} ${i.unit ? `(${esc(i.unit)})` : ''} × ${i.qty}</span><span>${rupees(i.line_total)}</span></div>`).join('')}</div>
+    <div class="summary-row"><span>Subtotal</span><span>${rupees(q.subtotal)}</span></div>
+    <div class="summary-row"><span>Shipping</span><span>${q.shipping ? rupees(q.shipping) : 'Free'}</span></div>
+    <div class="summary-row total"><span>Total</span><span>${rupees(q.total)}</span></div>
+    ${cfg.payments_enabled === false ? '<div class="alert alert-info" style="margin-top:1rem">Online payments are being set up. Please contact us to place your order.</div>' : ''}
+    <button class="btn btn-block" id="pay-btn" type="submit" style="margin-top:1rem" ${cfg.payments_enabled === false ? 'disabled' : ''}>Pay ${rupees(q.total)} securely</button>
+    <div class="secure-note">${icons.lock} Payments secured by Razorpay · UPI · Cards · Netbanking · Wallets</div>
+    <p class="muted" style="font-size:.78rem;margin-top:.8rem">By placing this order you agree to our <a href="/terms">terms</a> and <a href="/refund">refund policy</a>.</p>`;
+  const payBtn = document.getElementById('pay-btn');
+
+  function setBusy(busy, label) {
+    payBtn.disabled = busy;
+    payBtn.innerHTML = busy ? `<span class="spinner"></span> ${label || 'Please wait…'}` : `Pay ${rupees(q.total)} securely`;
+  }
+  function showFieldErrors(fields = {}) {
+    form.querySelectorAll('.field').forEach((f) => { f.classList.remove('invalid'); f.querySelector('.error')?.remove(); });
+    for (const [k, msg] of Object.entries(fields)) {
+      const el = form[k]; if (!el) continue;
+      const f = el.closest('.field'); f.classList.add('invalid');
+      f.insertAdjacentHTML('beforeend', `<div class="error">${esc(msg)}</div>`);
+    }
+    const first = Object.keys(fields)[0]; if (first && form[first]) form[first].focus();
+  }
+  const showAlert = (msg, type = 'error') => { alertBox.innerHTML = msg ? `<div class="alert alert-${type}">${esc(msg)}</div>` : ''; if (msg) alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showAlert(''); showFieldErrors();
+    const customer = Object.fromEntries(new FormData(form));
+    localStorage.setItem(SAVED, JSON.stringify({ ...customer, notes: '' }));
+    setBusy(true, 'Creating order…');
+    let order;
+    try {
+      order = await api('/checkout', { method: 'POST', body: { customer, items: cart.get() } });
+    } catch (err) {
+      setBusy(false);
+      if (err.data?.fields) showFieldErrors(err.data.fields);
+      if (err.data?.problems) { location.href = '/cart'; return; }
+      showAlert(err.message);
+      return;
+    }
+    if (typeof Razorpay === 'undefined') { setBusy(false); showAlert('Could not load the payment window. Check your connection and try again.'); return; }
+
+    const rzp = new Razorpay({
+      key: order.key_id,
+      amount: order.amount,
+      currency: order.currency,
+      name: order.store_name,
+      description: `Order ${order.order_number}`,
+      image: location.origin + '/images/favicon.svg',
+      order_id: order.razorpay_order_id,
+      prefill: order.prefill,
+      notes: { order_number: order.order_number },
+      theme: { color: '#6e1230' },
+      handler: async (resp) => {
+        setBusy(true, 'Confirming payment…');
+        try {
+          await api('/payment/verify', { method: 'POST', body: resp });
+          cart.clear();
+          sessionStorage.setItem('assamix_last_order', JSON.stringify({ order: order.order_number, phone: customer.phone }));
+          location.href = '/order?no=' + encodeURIComponent(order.order_number);
+        } catch (err) {
+          setBusy(false);
+          showAlert(`We received your payment but could not confirm it automatically. Please contact us with order number ${order.order_number}.`);
+        }
+      },
+      modal: { ondismiss: () => { setBusy(false); showAlert('Payment was cancelled. You can try again whenever you are ready.', 'info'); } },
+    });
+    rzp.on('payment.failed', (resp) => {
+      api('/payment/failed', { method: 'POST', body: { razorpay_order_id: order.razorpay_order_id } }).catch(() => {});
+      showAlert(resp.error?.description || 'Payment failed. Please try again.');
+    });
+    setBusy(true, 'Opening payment…');
+    rzp.open();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order confirmed — Assamix</title>
+<meta name="description" content="Your Assamix order.">
+<link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<script src="/js/common.js"></script>
+</head>
+<body data-page="order">
+<div id="site-header"></div>
+<div class="container" style="padding:3rem 0 4rem;max-width:760px" id="root"><div class="skeleton" style="height:300px"></div></div>
+<div id="site-footer"></div>
+<script>
+(async () => {
+  const { api, rupees, esc } = Assamix;
+  const root = document.getElementById('root');
+  const no = new URLSearchParams(location.search).get('no');
+  let last = {}; try { last = JSON.parse(sessionStorage.getItem('assamix_last_order') || '{}'); } catch {}
+  if (!no || last.order !== no) { location.href = '/track' + (no ? '?order=' + encodeURIComponent(no) : ''); return; }
+  let o;
+  try { o = await api(`/orders/track?order=${encodeURIComponent(no)}&phone=${encodeURIComponent(last.phone)}`); }
+  catch { location.href = '/track?order=' + encodeURIComponent(no); return; }
+  root.innerHTML = `
+    <div class="card center" style="padding:2.5rem">
+      <div class="success-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <h1 style="font-size:2rem">Thank you, ${esc(o.customer_name.split(' ')[0])}!</h1>
+      <p class="muted">Your payment was successful and your order is confirmed.</p>
+      <p style="font-size:1.1rem">Order number: <strong>${esc(o.order_number)}</strong></p>
+      <p class="muted" style="font-size:.9rem">Keep this number to track your order.</p>
+    </div>
+    <div class="card" style="margin-top:1.2rem">
+      <h3>Order details</h3>
+      <div class="mini-items">${o.items.map((i) => `<div><span>${esc(i.name)} ${i.unit ? `(${esc(i.unit)})` : ''} × ${i.quantity}</span><span>${rupees(i.price * i.quantity)}</span></div>`).join('')}</div>
+      <div class="summary-row"><span>Subtotal</span><span>${rupees(o.subtotal)}</span></div>
+      <div class="summary-row"><span>Shipping</span><span>${o.shipping ? rupees(o.shipping) : 'Free'}</span></div>
+      <div class="summary-row total"><span>Total paid</span><span>${rupees(o.total)}</span></div>
+      <p class="muted" style="margin-top:1rem;font-size:.9rem">Delivering to ${esc(o.city)}, ${esc(o.state)} – ${esc(o.pincode)}</p>
+    </div>
+    <p class="center" style="margin-top:1.5rem"><a class="btn" href="/shop">Continue shopping</a> <a class="btn btn-outline" href="/track?order=${encodeURIComponent(o.order_number)}">Track order</a></p>`;
+})();
+</script>
+</body>
+</html>

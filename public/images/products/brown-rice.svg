@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#fbf3e2"/><stop offset="1" stop-color="#ecd9b4"/></radialGradient>
+    <linearGradient id="bowl" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8a1c3a"/><stop offset="1" stop-color="#5c0f25"/></linearGradient>
+    <g id="g"><ellipse rx="15" ry="7" fill="#a86b3c"/><ellipse rx="9" ry="3" cx="-2" cy="-2" fill="#c98d5a"/></g>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <rect x="28" y="28" width="744" height="744" rx="24" fill="none" stroke="#c9a14a" stroke-width="4"/>
+  <ellipse cx="400" cy="600" rx="260" ry="34" fill="#000" opacity=".12"/>
+  <path d="M400 430c-55 0-230-10-230 30 0 30 70 120 230 120s230-90 230-120c0-40-175-30-230-30z" fill="#6d4524"/>
+  <g>
+    <use href="#g" x="300" y="420" transform="rotate(20 300 420)"/><use href="#g" x="340" y="400" transform="rotate(-30 340 400)"/>
+    <use href="#g" x="380" y="385" transform="rotate(10 380 385)"/><use href="#g" x="420" y="390" transform="rotate(-15 420 390)"/>
+    <use href="#g" x="460" y="405" transform="rotate(40 460 405)"/><use href="#g" x="500" y="425" transform="rotate(-25 500 425)"/>
+    <use href="#g" x="260" y="440" transform="rotate(-40 260 440)"/><use href="#g" x="540" y="445" transform="rotate(15 540 445)"/>
+    <use href="#g" x="360" y="425" transform="rotate(70 360 425)"/><use href="#g" x="440" y="430" transform="rotate(-60 440 430)"/>
+    <use href="#g" x="400" y="410" transform="rotate(5 400 410)"/><use href="#g" x="320" y="445" transform="rotate(-5 320 445)"/>
+    <use href="#g" x="480" y="450" transform="rotate(30 480 450)"/><use href="#g" x="400" y="445" transform="rotate(-80 400 445)"/>
+  </g>
+  <path d="M150 455h500c0 90-110 160-250 160s-250-70-250-160z" fill="url(#bowl)"/>
+  <path d="M150 455h500" stroke="#c9a14a" stroke-width="8" stroke-linecap="round"/>
+  <path d="M215 505h370" stroke="#c9a14a" stroke-width="3" stroke-dasharray="14 10" opacity=".8"/>
+  <g transform="translate(600 640)"><use href="#g" transform="rotate(25)"/><use href="#g" x="30" y="12" transform="rotate(-20 30 12)"/><use href="#g" x="-28" y="18" transform="rotate(60 -28 18)"/></g>
+  <text x="400" y="190" text-anchor="middle" font-family="Georgia, serif" font-size="64" font-weight="700" fill="#7a1631">Brown Rice</text>
+  <text x="400" y="245" text-anchor="middle" font-family="Georgia, serif" font-size="28" fill="#8a6a2a" letter-spacing="6">UNPOLISHED · FROM ASSAM</text>
+</svg>

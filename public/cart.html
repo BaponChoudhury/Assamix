@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your cart — Assamix</title>
+<meta name="description" content="Your Assamix shopping cart.">
+<link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<script src="/js/common.js"></script>
+</head>
+<body data-page="cart">
+<div id="site-header"></div>
+<div class="page-head"><div class="container"><div class="crumbs"><a href="/">Home</a> / Cart</div><h1>Your cart</h1></div></div>
+<div class="container" id="cart-root"><div class="cart-layout"><div class="skeleton" style="height:260px"></div><div class="skeleton" style="height:260px"></div></div></div>
+<div id="site-footer"></div>
+<script>
+(async () => {
+  const { api, cart, rupees, esc, config } = Assamix;
+  const root = document.getElementById('cart-root');
+  const cfg = await config;
+
+  async function render() {
+    const items = cart.get();
+    if (!items.length) {
+      root.innerHTML = '<div class="empty"><h2>Your cart is empty</h2><p class="muted">Discover our Assam tea, rice and spices.</p><a class="btn" href="/shop">Start shopping</a></div>';
+      return;
+    }
+    const q = await api('/cart/quote', { method: 'POST', body: { items } });
+    // Drop items the server no longer knows about.
+    const known = new Set(q.items.map((i) => i.id));
+    if (items.some((i) => !known.has(i.id))) cart.save(items.filter((i) => known.has(i.id)));
+    const problems = Object.fromEntries(q.problems.map((p) => [p.id, p.message]));
+    const hint = cfg.free_shipping_above && q.shipping > 0
+      ? `<div class="ship-hint">Add ${rupees(cfg.free_shipping_above - q.subtotal)} more for <strong>free shipping</strong>.</div>`
+      : q.shipping === 0 && q.subtotal > 0 ? '<div class="ship-hint">🎉 You get <strong>free shipping</strong>!</div>' : '';
+    root.innerHTML = `<div class="cart-layout">
+      <div class="card">
+        ${q.items.map((i) => `<div class="cart-item">
+          <a href="/product?slug=${encodeURIComponent(i.slug)}"><img src="${esc(i.image || '/images/products/placeholder.svg')}" alt=""></a>
+          <div>
+            <a class="ci-name" href="/product?slug=${encodeURIComponent(i.slug)}">${esc(i.name)}</a>
+            <div class="ci-meta">${esc(i.unit)}${i.unit ? ' · ' : ''}${rupees(i.price)} each</div>
+            ${problems[i.id] ? `<div class="ci-problem">${esc(problems[i.id])}</div>` : ''}
+            <div class="qty small" style="margin-top:.5rem"><button data-dec="${i.id}" aria-label="Decrease">−</button><input value="${i.qty}" data-qty="${i.id}" type="number" min="1" max="50" aria-label="Quantity"><button data-inc="${i.id}" aria-label="Increase">+</button></div>
+          </div>
+          <div class="ci-right"><strong>${rupees(i.line_total)}</strong><button class="link-btn" data-remove="${i.id}">Remove</button></div>
+        </div>`).join('')}
+      </div>
+      <div class="card">
+        <h3>Order summary</h3>
+        <div class="summary-row"><span>Subtotal</span><span>${rupees(q.subtotal)}</span></div>
+        <div class="summary-row"><span>Shipping</span><span>${q.shipping ? rupees(q.shipping) : 'Free'}</span></div>
+        <div class="summary-row total"><span>Total</span><span>${rupees(q.total)}</span></div>
+        ${hint}
+        <a class="btn btn-block" href="/checkout" ${q.problems.length ? 'style="pointer-events:none;opacity:.5" aria-disabled="true"' : ''}>Proceed to checkout</a>
+        ${q.problems.length ? '<p class="muted" style="font-size:.85rem;margin-top:.6rem">Please fix the highlighted items to continue.</p>' : ''}
+        <a class="btn btn-outline btn-block" href="/shop" style="margin-top:.6rem">Continue shopping</a>
+      </div>
+    </div>`;
+  }
+  root.addEventListener('click', (e) => {
+    const t = e.target;
+    const cur = (id) => (cart.get().find((i) => i.id === id) || {}).qty || 0;
+    if (t.dataset.inc) { const id = Number(t.dataset.inc); cart.set(id, cur(id) + 1); render(); }
+    if (t.dataset.dec) { const id = Number(t.dataset.dec); cart.set(id, Math.max(1, cur(id) - 1)); render(); }
+    if (t.dataset.remove) { cart.remove(Number(t.dataset.remove)); render(); }
+  });
+  root.addEventListener('change', (e) => {
+    if (e.target.dataset.qty) { cart.set(Number(e.target.dataset.qty), Math.max(1, Math.floor(Number(e.target.value) || 1))); render(); }
+  });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
+  <rect width="800" height="800" fill="#f6ecd8"/>
+  <rect x="28" y="28" width="744" height="744" rx="24" fill="none" stroke="#c9a14a" stroke-width="4"/>
+  <path d="M400 300c-60 40-80 120-40 190 50-20 90-90 40-190zM400 300c60 40 80 120 40 190-50-20-90-90-40-190z" fill="#5b8a32" opacity=".85"/>
+  <text x="400" y="580" text-anchor="middle" font-family="Georgia, serif" font-size="56" font-weight="700" fill="#7a1631">ASSAMIX</text>
+</svg>
