@@ -4,7 +4,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rupees = (p) => '₹' + (Number(p || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const toRs = (p) => (p === null || p === undefined ? '' : String(Number(p) / 100));
-  const fmtDate = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  const fmtDate = (s) => (s ? new Date(s).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const STATUS = { pending_payment: 'Awaiting payment', paid: 'Paid', processing: 'Processing', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', failed: 'Payment failed' };
   const pill = (s) => `<span class="status-pill status-${esc(s)}">${STATUS[s] || esc(s)}</span>`;
 
@@ -223,7 +223,7 @@
           </div>
           <div class="field"><label>Short description <span class="muted">(cards &amp; top of page)</span></label><input name="short_description" maxlength="200" value="${esc(p.short_description)}"></div>
           <div class="field"><label>Full description</label><textarea name="description" rows="5">${esc(p.description)}</textarea></div>
-          <div class="field"><label>Product image <span class="muted">(JPG/PNG/WebP, max 5 MB, square works best)</span></label>
+          <div class="field"><label>Product image <span class="muted">(JPG/PNG/WebP, max 4 MB, square works best)</span></label>
             <div style="display:flex;gap:1rem;align-items:center">
               <img class="img-preview" id="img-preview" src="${esc(p.image || '/images/products/placeholder.svg')}" alt="">
               <input type="file" name="image" accept="image/jpeg,image/png,image/webp" id="img-input">
@@ -340,7 +340,10 @@
           <button class="btn" type="submit">Save settings</button>
         </form>
         <div class="panel">
-          <h3>Razorpay</h3>
+          <h3>Storage</h3>
+          <p>Database: ${s.database_persistent ? '<span class="pill-ok">● Permanent</span>' : '<span class="pill-bad">● TEMPORARY — orders will be lost. Connect Neon in Vercel → Storage.</span>'}</p>
+          <p>Images: <strong>${esc(s.image_storage)}</strong></p>
+          <h3 style="margin-top:1.2rem">Razorpay</h3>
           <p>API keys: ${s.razorpay_configured ? `<span class="pill-ok">● Connected (${s.razorpay_mode} mode)</span>` : '<span class="pill-bad">● Not configured</span>'}</p>
           <p>Webhook: ${s.webhook_configured ? '<span class="pill-ok">● Secret set</span>' : '<span class="pill-bad">● Not set</span>'}</p>
           <p class="muted" style="font-size:.88rem">Keys are set in the server's <code>.env</code> file (never in the browser). Webhook URL:<br><code>${esc(location.origin)}/api/webhooks/razorpay</code><br>Events: <code>payment.captured</code>, <code>order.paid</code>, <code>payment.failed</code>.</p>

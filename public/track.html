@@ -45,7 +45,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
           <h3 style="margin:0">${esc(o.order_number)}</h3><span class="status-pill status-${esc(o.status)}">${LABELS[o.status] || esc(o.status)}</span>
         </div>
-        <p class="muted" style="font-size:.9rem">Placed on ${new Date(o.created_at.replace(' ', 'T') + 'Z').toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+        <p class="muted" style="font-size:.9rem">Placed on ${new Date(o.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
         ${idx >= 0 ? `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin:1.2rem 0">${STEPS.map((s, i) => `
           <div style="text-align:center;font-size:.8rem;font-weight:600;color:${i <= idx ? 'var(--green)' : 'var(--muted)'}">
             <div style="height:6px;border-radius:3px;background:${i <= idx ? 'var(--green)' : 'var(--line)'};margin-bottom:.4rem"></div>${LABELS[s]}</div>`).join('')}</div>` : ''}

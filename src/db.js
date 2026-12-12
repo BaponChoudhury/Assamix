@@ -1,82 +1,111 @@
-// SQLite storage using Node's built-in driver (no native build step needed).
+// PostgreSQL storage.
+// - Production (Vercel / any host): set DATABASE_URL (e.g. Neon) and the `pg` driver is used.
+// - Local development & tests: no DATABASE_URL → an embedded Postgres (PGlite) stored in ./data/pglite.
 const path = require('node:path');
-const fs = require('node:fs');
-const { DatabaseSync } = require('node:sqlite');
 
-// On Vercel only /tmp is writable (and it is wiped between cold starts — preview use only).
-const DB_PATH = process.env.DB_PATH || (process.env.VERCEL ? '/tmp/assamix.db' : path.join(__dirname, '..', 'data', 'assamix.db'));
-fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+let driver; // { query(sql, params) -> rows, transaction(fn(q)) }
 
-const db = new DatabaseSync(DB_PATH);
-db.exec(`PRAGMA journal_mode = ${process.env.VERCEL ? 'DELETE' : 'WAL'}; PRAGMA foreign_keys = ON;`);
+function makeDriver() {
+  if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
+    const { Pool } = require('pg');
+    const pool = new Pool({
+      connectionString: process.env.DATABASE_URL || process.env.POSTGRES_URL,
+      max: Number(process.env.PG_POOL_MAX) || 3,
+      idleTimeoutMillis: 10_000,
+    });
+    return {
+      query: async (sql, params) => (await pool.query(sql, params)).rows,
+      transaction: async (fn) => {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const result = await fn(async (sql, params) => (await client.query(sql, params)).rows);
+          await client.query('COMMIT');
+          return result;
+        } catch (err) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw err;
+        } finally {
+          client.release();
+        }
+      },
+    };
+  }
+  const { PGlite } = require('@electric-sql/pglite');
+  // On Vercel without DATABASE_URL only /tmp is writable: data is temporary there (connect a database!).
+  const dir = process.env.PGLITE_DIR || (process.env.VERCEL ? '/tmp/pglite' : path.join(__dirname, '..', 'data', 'pglite'));
+  if (process.env.VERCEL) console.warn('DATABASE_URL is not set: using TEMPORARY storage. Orders will be lost.');
+  const pg = dir === 'memory://' ? new PGlite() : new PGlite(dir);
+  return {
+    query: async (sql, params) => (await pg.query(sql, params)).rows,
+    transaction: (fn) => pg.transaction((tx) => fn(async (sql, params) => (await tx.query(sql, params)).rows)),
+  };
+}
 
-db.exec(`
+const SCHEMA = `
 CREATE TABLE IF NOT EXISTS categories (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
-  description TEXT DEFAULT '',
-  sort_order INTEGER DEFAULT 0
+  description TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0
 );
-
 CREATE TABLE IF NOT EXISTS products (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
-  short_description TEXT DEFAULT '',
-  description TEXT DEFAULT '',
-  unit TEXT DEFAULT '',              -- e.g. "250 g", "1 kg", "1 L"
-  price INTEGER NOT NULL,            -- selling price in paise
-  mrp INTEGER,                       -- maximum retail price in paise (optional)
+  short_description TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  unit TEXT NOT NULL DEFAULT '',
+  price INTEGER NOT NULL,             -- paise
+  mrp INTEGER,                        -- paise
   stock INTEGER NOT NULL DEFAULT 0,
-  image TEXT DEFAULT '',
+  image TEXT NOT NULL DEFAULT '',
   is_active INTEGER NOT NULL DEFAULT 1,
   is_featured INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 CREATE TABLE IF NOT EXISTS orders (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   order_number TEXT NOT NULL UNIQUE,
   customer_name TEXT NOT NULL,
   email TEXT NOT NULL,
   phone TEXT NOT NULL,
   address_line1 TEXT NOT NULL,
-  address_line2 TEXT DEFAULT '',
+  address_line2 TEXT NOT NULL DEFAULT '',
   city TEXT NOT NULL,
   state TEXT NOT NULL,
   pincode TEXT NOT NULL,
-  notes TEXT DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
   subtotal INTEGER NOT NULL,
   shipping INTEGER NOT NULL,
   total INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending_payment',
-  -- pending_payment | paid | processing | shipped | delivered | cancelled | failed
   razorpay_order_id TEXT UNIQUE,
   razorpay_payment_id TEXT,
-  tracking_info TEXT DEFAULT '',
-  paid_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  tracking_info TEXT NOT NULL DEFAULT '',
+  paid_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
+CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);
 CREATE TABLE IF NOT EXISTS order_items (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   product_id INTEGER,
   name TEXT NOT NULL,
-  unit TEXT DEFAULT '',
+  unit TEXT NOT NULL DEFAULT '',
   price INTEGER NOT NULL,
   quantity INTEGER NOT NULL
 );
-
+CREATE INDEX IF NOT EXISTS order_items_order_idx ON order_items(order_id);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
-`);
+`;
 
 const DEFAULT_SETTINGS = {
   store_name: 'Assamix',
@@ -88,62 +117,80 @@ const DEFAULT_SETTINGS = {
   whatsapp: '',
   announcement: 'Free shipping on orders above ₹499 · Direct from Assam',
 };
-const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
-for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);
 
-function getSettings() {
-  const rows = db.prepare('SELECT key, value FROM settings').all();
-  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
-}
-
-function tx(fn) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
+async function seed(q) {
+  const [{ n }] = await q('SELECT COUNT(*)::int AS n FROM categories');
+  if (n > 0) return;
+  const ids = {};
+  for (const [name, slug, desc, order] of [
+    ['Assam Tea', 'assam-tea', 'Strong, malty teas straight from the gardens of Assam.', 1],
+    ['Rice & Grains', 'rice-grains', 'Indigenous, unpolished rice from the Brahmaputra valley.', 2],
+    ['Spices', 'spices', 'Sun-dried spices grown by small farmers of the North-East.', 3],
+    ['Oils', 'oils', 'Traditional cold-pressed oils.', 4],
+  ]) {
+    const [r] = await q('INSERT INTO categories (name, slug, description, sort_order) VALUES ($1, $2, $3, $4) RETURNING id', [name, slug, desc, order]);
+    ids[slug] = r.id;
+  }
+  const products = [
+    ['Assamix Fresh Tea — 100% Assam CTC', 'assamix-fresh-tea-250g', ids['assam-tea'],
+      'Bold, malty CTC tea for the perfect cup of doodh cha.',
+      'Our signature CTC blend is sourced from estates across Upper Assam. It brews a deep amber cup with a rich, malty body that stands up beautifully to milk and sugar.\n\nHow to brew: boil 1 cup water, add 1 tsp tea, simmer 2 minutes, add milk and sugar to taste, strain and enjoy.',
+      '250 g', 14900, 18000, 100, '/images/products/assam-tea.jpg', 1],
+    ['Assamix Fresh Tea — 100% Assam CTC (Family Pack)', 'assamix-fresh-tea-1kg', ids['assam-tea'],
+      'Our signature CTC tea in a value pack for the whole family.',
+      'The same bold, malty Assam CTC in a 1 kg pack — ideal for families and tea lovers who never run out.',
+      '1 kg', 52900, 64000, 50, '/images/products/assam-tea.jpg', 0],
+    ['Organic Brown Rice', 'organic-brown-rice-1kg', ids['rice-grains'],
+      'Unpolished, fibre-rich brown rice from Assam paddy fields.',
+      'Hand-harvested and minimally processed to keep the bran layer intact, this nutty, wholesome rice is rich in fibre, minerals and natural goodness.\n\nCooking: soak 30 minutes, cook with 2.5 cups water per cup of rice.',
+      '1 kg', 18900, 22000, 80, '/images/products/brown-rice.svg', 1],
+    ['Sun-Dried Ginger (Sukan Ada)', 'dry-ginger-100g', ids['spices'],
+      'Pungent, aromatic dry ginger — great for tea, kadha and cooking.',
+      'Ginger from the hills of the North-East, sliced and sun-dried in the traditional way. Add to your morning cha, winter kadha or curries.',
+      '100 g', 12900, 15000, 120, '/images/products/dry-ginger.svg', 1],
+  ];
+  for (const p of products) {
+    await q(`INSERT INTO products (name, slug, category_id, short_description, description, unit, price, mrp, stock, image, is_featured)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, p);
   }
 }
 
-// Seed a starter catalogue the first time the database is created.
-function seed() {
-  const count = db.prepare('SELECT COUNT(*) AS n FROM categories').get().n;
-  if (count > 0) return;
-
-  tx(() => {
-    const cat = db.prepare('INSERT INTO categories (name, slug, description, sort_order) VALUES (?, ?, ?, ?)');
-    const ids = {};
-    [
-      ['Assam Tea', 'assam-tea', 'Strong, malty teas straight from the gardens of Assam.', 1],
-      ['Rice & Grains', 'rice-grains', 'Indigenous, unpolished rice from the Brahmaputra valley.', 2],
-      ['Spices', 'spices', 'Sun-dried spices grown by small farmers of the North-East.', 3],
-      ['Oils', 'oils', 'Traditional cold-pressed oils.', 4],
-    ].forEach(([n, s, d, o]) => { ids[s] = Number(cat.run(n, s, d, o).lastInsertRowid); });
-
-    const p = db.prepare(`INSERT INTO products
-      (name, slug, category_id, short_description, description, unit, price, mrp, stock, image, is_featured)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-    p.run('Assamix Fresh Tea — 100% Assam CTC', 'assamix-fresh-tea-250g', ids['assam-tea'],
-      'Bold, malty CTC tea for the perfect cup of doodh cha.',
-      'Our signature CTC blend is sourced from estates across Upper Assam. It brews a deep amber cup with a rich, malty body that stands up beautifully to milk and sugar.\n\nHow to brew: boil 1 cup water, add 1 tsp tea, simmer 2 minutes, add milk and sugar to taste, strain and enjoy.',
-      '250 g', 14900, 18000, 100, '/images/products/assam-tea.jpg', 1);
-    p.run('Assamix Fresh Tea — 100% Assam CTC (Family Pack)', 'assamix-fresh-tea-1kg', ids['assam-tea'],
-      'Our signature CTC tea in a value pack for the whole family.',
-      'The same bold, malty Assam CTC in a 1 kg pack — ideal for families and tea lovers who never run out.',
-      '1 kg', 52900, 64000, 50, '/images/products/assam-tea.jpg', 0);
-    p.run('Organic Brown Rice', 'organic-brown-rice-1kg', ids['rice-grains'],
-      'Unpolished, fibre-rich brown rice from Assam paddy fields.',
-      'Hand-harvested and minimally processed to keep the bran layer intact, this nutty, wholesome rice is rich in fibre, minerals and natural goodness.\n\nCooking: soak 30 minutes, cook with 2.5 cups water per cup of rice.',
-      '1 kg', 18900, 22000, 80, '/images/products/brown-rice.svg', 1);
-    p.run('Sun-Dried Ginger (Sukan Ada)', 'dry-ginger-100g', ids['spices'],
-      'Pungent, aromatic dry ginger — great for tea, kadha and cooking.',
-      'Ginger from the hills of the North-East, sliced and sun-dried in the traditional way. Add to your morning cha, winter kadha or curries.',
-      '100 g', 12900, 15000, 120, '/images/products/dry-ginger.svg', 1);
-  });
+let readyPromise;
+function ready() {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      driver = makeDriver();
+      await driver.transaction(async (q) => {
+        // Serialise first-run setup across concurrent cold starts.
+        await q('SELECT pg_advisory_xact_lock(724411)');
+        for (const stmt of SCHEMA.split(';').map((s) => s.trim()).filter(Boolean)) await q(stmt);
+        for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
+          await q('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [k, v]);
+        }
+        await seed(q);
+      });
+    })().catch((err) => { readyPromise = null; throw err; });
+  }
+  return readyPromise;
 }
-seed();
 
-module.exports = { db, tx, getSettings };
+async function query(sql, params = []) {
+  await ready();
+  return driver.query(sql, params);
+}
+async function one(sql, params = []) {
+  return (await query(sql, params))[0];
+}
+async function tx(fn) {
+  await ready();
+  return driver.transaction(fn);
+}
+
+async function getSettings() {
+  const rows = await query('SELECT key, value FROM settings');
+  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+}
+
+const isPersistent = () => Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL) || !process.env.VERCEL;
+
+module.exports = { query, one, tx, ready, getSettings, isPersistent };

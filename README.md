@@ -7,7 +7,7 @@ E-commerce site for Assamix agri products (Assam tea, brown rice, dry ginger, an
 - **Admin (`/admin`):** dashboard (revenue, orders to ship, low stock), orders (status, tracking info shown to the customer, CSV export), products (add, edit, delete, image upload, stock, MRP/discount, featured), categories, and store settings (shipping fee, free-shipping threshold, contact details, announcement bar).
 - **Policy pages that Razorpay requires for activation:** Contact, Terms, Privacy, Refund, and Shipping.
 
-Stack: Node.js 22.13+ and Express, using SQLite through Node's built-in `node:sqlite` (no database server and no native builds). The frontend is plain HTML, CSS and JS with no build step.
+Stack: Node.js 22.13+ and Express with PostgreSQL. Production uses `DATABASE_URL` (e.g. Neon). Locally, with no `DATABASE_URL`, an embedded Postgres (PGlite) is stored in `data/pglite`, so you need no database server. Product images go to Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set, otherwise to `uploads/`. The frontend is plain HTML, CSS and JS with no build step.
 
 ## Run it
 
@@ -17,7 +17,7 @@ cp .env.example .env     # then edit .env
 npm start                # http://localhost:3000, admin at /admin
 ```
 
-`npm test` runs an end-to-end API test against a mock Razorpay API.
+`npm test` runs an end-to-end API test against a mock Razorpay API (set `TEST_DATABASE_URL` to run it against a real Postgres server).
 
 ## Razorpay setup
 
@@ -32,13 +32,16 @@ Go to **Admin → Products → + Add product**. Enter the name, pick a category 
 
 ## Deploying
 
-Any VPS or Node host with a persistent disk works (Hostinger VPS, DigitalOcean, Railway with a volume, etc.). Keep `data/` (the database) and `uploads/` (product images) on persistent storage and back them up. Run behind HTTPS (Nginx or Caddy) and set `TRUST_PROXY=1` and `NODE_ENV=production`. Serverless hosts with ephemeral disks (such as Vercel) are not suitable unless the database is changed to a hosted one.
+**Vercel (current setup):** in the project's **Storage** tab, connect a **Neon** Postgres database (this sets `DATABASE_URL`) and a **Blob** store (this sets `BLOB_READ_WRITE_TOKEN`), then redeploy. Tables and the starter catalogue are created automatically on first start. **Admin → Settings → Storage** shows whether the database is permanent. Without `DATABASE_URL`, the site on Vercel falls back to temporary storage and loses orders.
+
+**VPS:** set `DATABASE_URL` to any PostgreSQL server, or leave it empty to use the embedded database in `data/pglite` (back up that folder and `uploads/`). Run behind HTTPS and set `TRUST_PROXY=1`.
 
 ## Layout
 
 ```
 server.js              app entry, webhook endpoint
-src/db.js              schema, settings and starter catalogue
+src/db.js              Postgres/PGlite driver, schema, settings and starter catalogue
+src/images.js          image storage (Vercel Blob or local uploads/)
 src/store.js           cart pricing, order creation, mark paid (idempotent, decrements stock)
 src/razorpay.js        Orders API and signature verification
 src/auth.js            admin login (env credentials, signed HttpOnly cookie, login throttle)

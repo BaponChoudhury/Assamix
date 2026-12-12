@@ -22,8 +22,11 @@ before(async () => {
     });
   });
   await new Promise((r) => mock.listen(0, r));
+  delete process.env.POSTGRES_URL; delete process.env.BLOB_READ_WRITE_TOKEN;
+  // TEST_DATABASE_URL runs the suite against a real Postgres server; otherwise embedded PGlite.
+  if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; else delete process.env.DATABASE_URL;
   Object.assign(process.env, {
-    DB_PATH: path.join(tmp, 'test.db'), SESSION_SECRET: 'x'.repeat(32), ADMIN_PASSWORD: 'pw',
+    PGLITE_DIR: 'memory://', UPLOAD_DIR: path.join(tmp, 'uploads'), SESSION_SECRET: 'x'.repeat(32), ADMIN_PASSWORD: 'pw',
     RAZORPAY_KEY_ID: 'rzp_test_abc', RAZORPAY_KEY_SECRET: SECRET, RAZORPAY_WEBHOOK_SECRET: 'whsec',
     RAZORPAY_API_BASE: `http://127.0.0.1:${mock.address().port}`,
   });
@@ -98,7 +101,6 @@ test('admin requires login and can add a product', async () => {
   assert.strictEqual(list[0].price, 29900);
   assert.match(list[0].image, /^\/uploads\/.+\.jpg$/);
   assert.strictEqual((await fetch(base + list[0].image)).status, 200);
-  fs.rmSync(path.join(__dirname, '..', list[0].image), { force: true });
 
   const orders = await (await fetch(base + '/api/admin/orders', { headers: { cookie } })).json();
   assert.strictEqual(orders.length, 1);

@@ -7,6 +7,7 @@ if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 const express = require('express');
 const rzp = require('./src/razorpay');
 const { markOrderPaid, markOrderFailed } = require('./src/store');
+const { wrap } = require('./src/async');
 
 if (!process.env.SESSION_SECRET) {
   console.error('SESSION_SECRET is missing. Copy .env.example to .env and fill it in.');
@@ -25,7 +26,7 @@ app.use((req, res, next) => {
 });
 
 // Razorpay webhook needs the raw body for signature verification, so it is mounted before express.json().
-app.post('/api/webhooks/razorpay', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
+app.post('/api/webhooks/razorpay', express.raw({ type: '*/*', limit: '1mb' }), wrap(async (req, res) => {
   const signature = req.get('X-Razorpay-Signature');
   if (!rzp.verifyWebhookSignature(req.body, signature)) return res.status(400).json({ error: 'Invalid signature' });
   let event;
@@ -37,17 +38,17 @@ app.post('/api/webhooks/razorpay', express.raw({ type: '*/*', limit: '1mb' }), (
     case 'payment.captured':
     case 'order.paid': {
       const orderId = payment?.order_id || order?.id;
-      if (orderId) markOrderPaid(orderId, payment?.id || null);
+      if (orderId) await markOrderPaid(orderId, payment?.id || null);
       break;
     }
     case 'payment.failed':
-      if (payment?.order_id) markOrderFailed(payment.order_id);
+      if (payment?.order_id) await markOrderFailed(payment.order_id);
       break;
     default:
       break;
   }
   res.json({ ok: true });
-});
+}));
 
 app.use(express.json({ limit: '200kb' }));
 app.use('/api/admin', require('./src/routes/admin'));
@@ -61,7 +62,7 @@ app.use((req, res) => res.status(404).sendFile(path.join(__dirname, 'public', '4
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   console.error(err);
-  if (err?.name === 'MulterError') return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Image must be under 5 MB' : err.message });
+  if (err?.name === 'MulterError') return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Image must be under 4 MB' : err.message });
   res.status(500).json({ error: 'Something went wrong' });
 });
 
