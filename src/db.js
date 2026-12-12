@@ -5,7 +5,7 @@ const path = require('node:path');
 
 let driver; // { query(sql, params) -> rows, transaction(fn(q)) }
 
-function makeDriver() {
+async function makeDriver() {
   if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
     const { Pool } = require('pg');
     const pool = new Pool({
@@ -35,7 +35,13 @@ function makeDriver() {
   // On Vercel without DATABASE_URL only /tmp is writable: data is temporary there (connect a database!).
   const dir = process.env.PGLITE_DIR || (process.env.VERCEL ? '/tmp/pglite' : path.join(__dirname, '..', 'data', 'pglite'));
   if (process.env.VERCEL) console.warn('DATABASE_URL is not set: using TEMPORARY storage. Orders will be lost.');
-  const pg = dir === 'memory://' ? new PGlite() : new PGlite(dir);
+  // PGlite loads these at runtime; naming them here makes Vercel's file tracer bundle them.
+  void [
+    path.join(__dirname, '../node_modules/@electric-sql/pglite/dist/pglite.data'),
+    path.join(__dirname, '../node_modules/@electric-sql/pglite/dist/pglite.wasm'),
+    path.join(__dirname, '../node_modules/@electric-sql/pglite/dist/initdb.wasm'),
+  ];
+  const pg = await (dir === 'memory://' ? PGlite.create() : PGlite.create(dir));
   return {
     query: async (sql, params) => (await pg.query(sql, params)).rows,
     transaction: (fn) => pg.transaction((tx) => fn(async (sql, params) => (await tx.query(sql, params)).rows)),
@@ -159,7 +165,7 @@ let readyPromise;
 function ready() {
   if (!readyPromise) {
     readyPromise = (async () => {
-      driver = makeDriver();
+      driver = await makeDriver();
       await driver.transaction(async (q) => {
         // Serialise first-run setup across concurrent cold starts.
         await q('SELECT pg_advisory_xact_lock(724411)');
