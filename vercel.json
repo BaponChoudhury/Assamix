@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true,
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "rewrites": [
+    {
+      "source": "/:page(shop|product|cart|checkout|order|track|contact|terms|privacy|refund|shipping)",
+      "destination": "/:page.html"
+    }
+  ]
 }
