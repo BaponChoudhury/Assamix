@@ -26,6 +26,8 @@
   try { p = await api('/products/' + encodeURIComponent(slug || '')); }
   catch { root.innerHTML = '<div class="empty"><h2>Product not found</h2><p class="muted">It may have been removed.</p><a class="btn" href="/shop">Back to shop</a></div>'; return; }
   document.title = `${p.name} — Assamix`;
+  Assamix.remember(p);
+  Assamix.track('view_item', [p]);
   const off = p.mrp && p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0;
   const stock = p.stock <= 0 ? '<span class="stock-note out">Out of stock</span>'
     : p.stock <= 10 ? `<span class="stock-note low">Only ${p.stock} left — order soon</span>` : '<span class="stock-note in">● In stock</span>';

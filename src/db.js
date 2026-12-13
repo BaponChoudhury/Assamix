@@ -122,6 +122,8 @@ const DEFAULT_SETTINGS = {
   contact_email: '',
   whatsapp: '',
   announcement: 'Free shipping on orders above ₹499 · Direct from Assam',
+  gtm_id: 'GTM-NHVQCCDB',          // Google Tag Manager container
+  ga4_id: '',                      // optional: Google Analytics 4 directly (use this OR GA4 inside GTM)
 };
 
 async function seed(q) {

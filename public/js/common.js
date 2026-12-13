@@ -24,6 +24,56 @@
     return data;
   }
 
+  // ---------- analytics (Google Tag Manager and/or GA4, configured in Admin → Settings) ----------
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { window.dataLayer.push(arguments); }
+  const productCache = new Map(); // id -> product, filled by cards and product pages for add_to_cart
+  let analyticsReady;
+
+  function loadScript(src) {
+    const s = document.createElement('script');
+    s.async = true;
+    s.src = src;
+    document.head.appendChild(s);
+  }
+  function initAnalytics(cfg) {
+    if (/^GTM-[A-Z0-9]+$/.test(cfg.gtm_id || '')) {
+      window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+      loadScript('https://www.googletagmanager.com/gtm.js?id=' + cfg.gtm_id);
+    }
+    if (/^G-[A-Z0-9]+$/.test(cfg.ga4_id || '')) {
+      loadScript('https://www.googletagmanager.com/gtag/js?id=' + cfg.ga4_id);
+      gtag('js', new Date());
+      gtag('config', cfg.ga4_id);
+    }
+    return cfg;
+  }
+  const toItem = (p, qty) => ({
+    item_id: String(p.id ?? p.product_id ?? ''),
+    item_name: p.name,
+    item_category: p.category_name || undefined,
+    item_variant: p.unit || undefined,
+    price: Number(p.price || 0) / 100,
+    quantity: qty ?? p.qty ?? 1,
+  });
+  // Sends a GA4 ecommerce event to Tag Manager's dataLayer (and to GA4 directly if a G- ID is set).
+  async function track(event, items, extra = {}) {
+    const cfg = await analyticsReady;
+    if (!cfg || (!cfg.gtm_id && !cfg.ga4_id)) return;
+    const list = items.map((i) => (i.item_id ? i : toItem(i)));
+    const ecommerce = {
+      currency: 'INR',
+      value: Math.round(list.reduce((v, i) => v + i.price * i.quantity, 0) * 100) / 100,
+      items: list,
+      ...extra,
+    };
+    if (cfg.gtm_id) {
+      window.dataLayer.push({ ecommerce: null }); // clear the previous event's ecommerce data
+      window.dataLayer.push({ event, ecommerce });
+    }
+    if (cfg.ga4_id) gtag('event', event, ecommerce);
+  }
+
   // ---------- cart (stored as [{id, qty}] — prices always come from the server) ----------
   const cart = {
     get() {
@@ -35,6 +85,8 @@
       const found = items.find((i) => i.id === id);
       if (found) found.qty = Math.min(50, found.qty + qty); else items.push({ id, qty: Math.min(50, qty) });
       cart.save(items);
+      const p = productCache.get(id);
+      if (p) track('add_to_cart', [toItem(p, qty)]);
     },
     set(id, qty) {
       let items = cart.get();
@@ -66,6 +118,7 @@
   }
 
   function productCard(p) {
+    productCache.set(p.id, p);
     const out = p.stock <= 0;
     const off = p.mrp && p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0;
     return `<article class="product-card">
@@ -150,10 +203,12 @@
   }
 
   const configPromise = api('/config').catch(() => ({ store_name: 'Assamix', tagline: 'The real taste of Assam' }));
+  analyticsReady = configPromise.then(initAnalytics).catch(() => null);
   configPromise.then((c) => {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => renderChrome(c));
     else renderChrome(c);
   });
 
-  window.Assamix = { api, cart, rupees, esc, toast, productCard, icons, config: configPromise };
+  const remember = (p) => productCache.set(p.id, p);
+  window.Assamix = { api, cart, rupees, esc, toast, productCard, icons, config: configPromise, track, remember };
 })();

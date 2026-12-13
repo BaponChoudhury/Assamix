@@ -26,6 +26,13 @@
   let o;
   try { o = await api(`/orders/track?order=${encodeURIComponent(no)}&phone=${encodeURIComponent(last.phone)}`); }
   catch { location.href = '/track?order=' + encodeURIComponent(no); return; }
+  // Report the purchase to analytics once per order (not again on page reload).
+  const tracked = 'assamix_tracked_' + o.order_number;
+  if (!localStorage.getItem(tracked)) {
+    localStorage.setItem(tracked, '1');
+    Assamix.track('purchase', o.items.map((i) => ({ product_id: i.product_id, name: i.name, unit: i.unit, price: i.price, qty: i.quantity })),
+      { transaction_id: o.order_number, value: o.total / 100, shipping: o.shipping / 100 });
+  }
   root.innerHTML = `
     <div class="card center" style="padding:2.5rem">
       <div class="success-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg></div>

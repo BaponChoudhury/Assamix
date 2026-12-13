@@ -34,6 +34,7 @@
     const known = new Set(q.items.map((i) => i.id));
     if (items.some((i) => !known.has(i.id))) cart.save(items.filter((i) => known.has(i.id)));
     const problems = Object.fromEntries(q.problems.map((p) => [p.id, p.message]));
+    if (!render.tracked) { render.tracked = true; Assamix.track('view_cart', q.items); }
     const hint = cfg.free_shipping_above && q.shipping > 0
       ? `<div class="ship-hint">Add ${rupees(cfg.free_shipping_above - q.subtotal)} more for <strong>free shipping</strong>.</div>`
       : q.shipping === 0 && q.subtotal > 0 ? '<div class="ship-hint">🎉 You get <strong>free shipping</strong>!</div>' : '';

@@ -337,6 +337,12 @@
             <div class="field"><label>WhatsApp number</label><input name="whatsapp" value="${esc(s.whatsapp)}" placeholder="+91…"></div>
           </div>
           <div class="field"><label>Email</label><input name="contact_email" type="email" value="${esc(s.contact_email)}"></div>
+          <h3 style="margin-top:1rem">Analytics</h3>
+          <div class="grid-2">
+            <div class="field"><label>Google Tag Manager ID</label><input name="gtm_id" value="${esc(s.gtm_id)}" placeholder="GTM-XXXXXXX"></div>
+            <div class="field"><label>Google Analytics 4 ID <span class="muted">(optional)</span></label><input name="ga4_id" value="${esc(s.ga4_id)}" placeholder="G-XXXXXXXXXX"></div>
+          </div>
+          <p class="muted" style="font-size:.82rem;margin-top:-.4rem">Use <strong>one</strong> way to send data to Google Analytics: either set up the GA4 tag inside Tag Manager, or fill in the GA4 ID here — not both, or visits are counted twice. Shopping events (view_item, add_to_cart, begin_checkout, purchase) are sent either way.</p>
           <button class="btn" type="submit">Save settings</button>
         </form>
         <div class="panel">

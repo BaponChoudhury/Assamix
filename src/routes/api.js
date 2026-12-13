@@ -7,7 +7,7 @@ const { priceCart, CartError, createPendingOrder, markOrderPaid, markOrderFailed
 
 const router = express.Router();
 
-const PUBLIC_SETTINGS = ['store_name', 'tagline', 'shipping_fee', 'free_shipping_above', 'contact_phone', 'contact_email', 'whatsapp', 'announcement'];
+const PUBLIC_SETTINGS = ['store_name', 'tagline', 'shipping_fee', 'free_shipping_above', 'contact_phone', 'contact_email', 'whatsapp', 'announcement', 'gtm_id', 'ga4_id'];
 
 router.get('/config', wrap(async (req, res) => {
   const s = await getSettings();
@@ -159,7 +159,7 @@ router.get('/orders/track', wrap(async (req, res) => {
     order_number: o.order_number, status: o.status, created_at: o.created_at, paid_at: o.paid_at,
     customer_name: o.customer_name, city: o.city, state: o.state, pincode: o.pincode,
     subtotal: o.subtotal, shipping: o.shipping, total: o.total, tracking_info: o.tracking_info,
-    items: o.items.map((i) => ({ name: i.name, unit: i.unit, price: i.price, quantity: i.quantity })),
+    items: o.items.map((i) => ({ product_id: i.product_id, name: i.name, unit: i.unit, price: i.price, quantity: i.quantity })),
   });
 }));
 

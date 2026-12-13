@@ -202,7 +202,7 @@ router.put('/orders/:id', wrap(async (req, res) => {
 }));
 
 // ---------- settings ----------
-const EDITABLE_SETTINGS = ['store_name', 'tagline', 'shipping_fee', 'free_shipping_above', 'contact_phone', 'contact_email', 'whatsapp', 'announcement'];
+const EDITABLE_SETTINGS = ['store_name', 'tagline', 'shipping_fee', 'free_shipping_above', 'contact_phone', 'contact_email', 'whatsapp', 'announcement', 'gtm_id', 'ga4_id'];
 
 router.get('/settings', wrap(async (req, res) => {
   const s = await getSettings();
@@ -228,6 +228,11 @@ router.put('/settings', wrap(async (req, res) => {
       const p = toPaise(v || 0);
       if (Number.isNaN(p)) return res.status(400).json({ error: `${k.replace(/_/g, ' ')} must be a number` });
       v = String(p);
+    }
+    if (k === 'gtm_id' || k === 'ga4_id') {
+      v = v.toUpperCase();
+      const re = k === 'gtm_id' ? /^GTM-[A-Z0-9]{4,12}$/ : /^G-[A-Z0-9]{4,14}$/;
+      if (v && !re.test(v)) return res.status(400).json({ error: k === 'gtm_id' ? 'Tag Manager ID looks like GTM-XXXXXXX' : 'Analytics ID looks like G-XXXXXXXXXX' });
     }
     updates.push([k, v]);
   }

@@ -54,6 +54,7 @@
   if (!items.length) { location.href = '/cart'; return; }
   const [q, cfg] = await Promise.all([api('/cart/quote', { method: 'POST', body: { items } }), config]);
   if (!q.items.length || q.problems.length) { location.href = '/cart'; return; }
+  Assamix.track('begin_checkout', q.items);
 
   document.getElementById('summary').innerHTML = `
     <h3>Your order</h3>
