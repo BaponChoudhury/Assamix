@@ -107,6 +107,24 @@ CREATE TABLE IF NOT EXISTS order_items (
   quantity INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS order_items_order_idx ON order_items(order_id);
+CREATE TABLE IF NOT EXISTS coupons (
+  id SERIAL PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL DEFAULT 'percent',  -- percent | flat | free_shipping
+  value INTEGER NOT NULL DEFAULT 0,      -- percent (1-100) or paise for flat
+  min_order INTEGER NOT NULL DEFAULT 0,  -- paise, checked against the subtotal
+  max_discount INTEGER NOT NULL DEFAULT 0, -- paise cap for percent coupons, 0 = no cap
+  starts_at TIMESTAMPTZ,
+  ends_at TIMESTAMPTZ,
+  usage_limit INTEGER NOT NULL DEFAULT 0, -- total paid orders allowed, 0 = unlimited
+  once_per_customer INTEGER NOT NULL DEFAULT 0,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

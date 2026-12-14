@@ -52,21 +52,62 @@
 
   const items = cart.get();
   if (!items.length) { location.href = '/cart'; return; }
-  const [q, cfg] = await Promise.all([api('/cart/quote', { method: 'POST', body: { items } }), config]);
+  const COUPON_KEY = 'assamix_coupon';
+  const quote = (coupon) => api('/cart/quote', { method: 'POST', body: { items: cart.get(), coupon, phone: form.phone.value } });
+  let couponTried = sessionStorage.getItem(COUPON_KEY) || '';
+  let [q, cfg] = await Promise.all([quote(couponTried), config]);
   if (!q.items.length || q.problems.length) { location.href = '/cart'; return; }
-  Assamix.track('begin_checkout', q.items);
+  if (q.coupon_error) sessionStorage.removeItem(COUPON_KEY);
+  Assamix.track('begin_checkout', q.items, q.coupon ? { coupon: q.coupon.code } : {});
 
-  document.getElementById('summary').innerHTML = `
-    <h3>Your order</h3>
-    <div class="mini-items">${q.items.map((i) => `<div><span>${esc(i.name)} ${i.unit ? `(${esc(i.unit)})` : ''} × ${i.qty}</span><span>${rupees(i.line_total)}</span></div>`).join('')}</div>
-    <div class="summary-row"><span>Subtotal</span><span>${rupees(q.subtotal)}</span></div>
-    <div class="summary-row"><span>Shipping</span><span>${q.shipping ? rupees(q.shipping) : 'Free'}</span></div>
-    <div class="summary-row total"><span>Total</span><span>${rupees(q.total)}</span></div>
-    ${cfg.payments_enabled === false ? '<div class="alert alert-info" style="margin-top:1rem">Online payments are being set up. Please contact us to place your order.</div>' : ''}
-    <button class="btn btn-block" id="pay-btn" type="submit" style="margin-top:1rem" ${cfg.payments_enabled === false ? 'disabled' : ''}>Pay ${rupees(q.total)} securely</button>
-    <div class="secure-note">${icons.lock} Payments secured by Razorpay · UPI · Cards · Netbanking · Wallets</div>
-    <p class="muted" style="font-size:.78rem;margin-top:.8rem">By placing this order you agree to our <a href="/terms">terms</a> and <a href="/refund">refund policy</a>.</p>`;
-  const payBtn = document.getElementById('pay-btn');
+  const summary = document.getElementById('summary');
+  let payBtn;
+  function renderSummary() {
+    const couponBox = q.coupon
+      ? `<div class="coupon-applied"><div><strong>🏷️ ${esc(q.coupon.code)}</strong> applied${q.coupon.description ? `<br><span class="muted">${esc(q.coupon.description)}</span>` : ''}</div>
+          <button type="button" class="link-btn" id="coupon-remove">Remove</button></div>`
+      : `<div class="coupon-box">
+          <label for="coupon-input">Have a coupon code?</label>
+          <div class="coupon-row"><input id="coupon-input" autocomplete="off" maxlength="30" placeholder="Enter code" value="${esc(couponTried)}">
+          <button type="button" class="btn btn-sm btn-outline" id="coupon-apply">Apply</button></div>
+          ${q.coupon_error && couponTried ? `<div class="coupon-error">${esc(q.coupon_error)}</div>` : ''}
+        </div>`;
+    summary.innerHTML = `
+      <h3>Your order</h3>
+      <div class="mini-items">${q.items.map((i) => `<div><span>${esc(i.name)} ${i.unit ? `(${esc(i.unit)})` : ''} × ${i.qty}</span><span>${rupees(i.line_total)}</span></div>`).join('')}</div>
+      ${couponBox}
+      <div class="summary-row"><span>Subtotal</span><span>${rupees(q.subtotal)}</span></div>
+      ${q.discount ? `<div class="summary-row discount"><span>Discount (${esc(q.coupon.code)})</span><span>−${rupees(q.discount)}</span></div>` : ''}
+      <div class="summary-row"><span>Shipping</span><span>${q.shipping ? rupees(q.shipping) : 'Free'}</span></div>
+      <div class="summary-row total"><span>Total</span><span>${rupees(q.total)}</span></div>
+      ${q.discount ? `<div class="saving-note">You save ${rupees(q.discount)} on this order</div>` : ''}
+      ${cfg.payments_enabled === false ? '<div class="alert alert-info" style="margin-top:1rem">Online payments are being set up. Please contact us to place your order.</div>' : ''}
+      <button class="btn btn-block" id="pay-btn" type="submit" style="margin-top:1rem" ${cfg.payments_enabled === false ? 'disabled' : ''}>Pay ${rupees(q.total)} securely</button>
+      <div class="secure-note">${icons.lock} Payments secured by Razorpay · UPI · Cards · Netbanking · Wallets</div>
+      <p class="muted" style="font-size:.78rem;margin-top:.8rem">By placing this order you agree to our <a href="/terms">terms</a> and <a href="/refund">refund policy</a>.</p>`;
+    payBtn = document.getElementById('pay-btn');
+    const input = document.getElementById('coupon-input');
+    input?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(input.value); } });
+    document.getElementById('coupon-apply')?.addEventListener('click', () => applyCoupon(input.value));
+    document.getElementById('coupon-remove')?.addEventListener('click', () => applyCoupon(''));
+  }
+  async function applyCoupon(code) {
+    code = String(code || '').trim().toUpperCase();
+    const btn = document.getElementById('coupon-apply');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>'; }
+    try {
+      const next = await quote(code);
+      if (!next.items.length || next.problems.length) { location.href = '/cart'; return; }
+      q = next;
+      couponTried = code;
+      if (q.coupon) sessionStorage.setItem(COUPON_KEY, q.coupon.code); else sessionStorage.removeItem(COUPON_KEY);
+    } catch (err) {
+      showAlert(err.message);
+    }
+    renderSummary();
+    if (q.coupon) document.getElementById('coupon-remove')?.focus(); else document.getElementById('coupon-input')?.focus();
+  }
+  renderSummary();
 
   function setBusy(busy, label) {
     payBtn.disabled = busy;
@@ -91,11 +132,12 @@
     setBusy(true, 'Creating order…');
     let order;
     try {
-      order = await api('/checkout', { method: 'POST', body: { customer, items: cart.get() } });
+      order = await api('/checkout', { method: 'POST', body: { customer, items: cart.get(), coupon: q.coupon?.code || '' } });
     } catch (err) {
       setBusy(false);
       if (err.data?.fields) showFieldErrors(err.data.fields);
       if (err.data?.problems) { location.href = '/cart'; return; }
+      if (err.data?.coupon_error) { sessionStorage.removeItem(COUPON_KEY); q = await quote('').catch(() => q); couponTried = q.coupon ? couponTried : ''; renderSummary(); }
       showAlert(err.message);
       return;
     }
@@ -117,6 +159,7 @@
         try {
           await api('/payment/verify', { method: 'POST', body: resp });
           cart.clear();
+          sessionStorage.removeItem(COUPON_KEY);
           sessionStorage.setItem('assamix_last_order', JSON.stringify({ order: order.order_number, phone: customer.phone }));
           location.href = '/order?no=' + encodeURIComponent(order.order_number);
         } catch (err) {

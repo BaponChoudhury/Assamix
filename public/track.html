@@ -51,6 +51,7 @@
             <div style="height:6px;border-radius:3px;background:${i <= idx ? 'var(--green)' : 'var(--line)'};margin-bottom:.4rem"></div>${LABELS[s]}</div>`).join('')}</div>` : ''}
         ${o.tracking_info ? `<div class="alert alert-ok"><strong>Shipping update:</strong> ${esc(o.tracking_info)}</div>` : ''}
         <div class="mini-items">${o.items.map((i) => `<div><span>${esc(i.name)} ${i.unit ? `(${esc(i.unit)})` : ''} × ${i.quantity}</span><span>${rupees(i.price * i.quantity)}</span></div>`).join('')}</div>
+        ${o.discount ? `<div class="summary-row discount"><span>Discount (${esc(o.coupon_code)})</span><span>−${rupees(o.discount)}</span></div>` : ''}
         <div class="summary-row total"><span>Total</span><span>${rupees(o.total)}</span></div>
       </div>`;
     } catch (err) {

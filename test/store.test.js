@@ -107,3 +107,76 @@ test('admin requires login and can add a product', async () => {
   const upd = await fetch(base + '/api/admin/orders/' + orders[0].id, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'shipped', tracking_info: 'AWB 123' }) });
   assert.strictEqual(upd.status, 200);
 });
+
+test('coupons: admin creates them, checkout applies them, usage is counted once', async () => {
+  const login = await post('/api/admin/login', { username: 'admin', password: 'pw' });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const adminPost = (p, body, method = 'POST') => fetch(base + '/api/admin' + p, { method, headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  assert.strictEqual((await post('/api/admin/coupons', { code: 'X10', type: 'percent', value: 10 })).status, 401);
+  assert.strictEqual((await adminPost('/coupons', { code: 'bad code', type: 'percent', value: 10 })).status, 400);
+  assert.strictEqual((await adminPost('/coupons', { code: 'X', type: 'percent', value: 150 })).status, 400);
+  assert.strictEqual((await adminPost('/coupons', { code: 'welcome10', type: 'percent', value: 10, max_discount: '20', once_per_customer: '1' })).status, 200);
+  assert.strictEqual((await adminPost('/coupons', { code: 'WELCOME10', type: 'flat', value: 5 })).status, 400, 'duplicate code');
+  assert.strictEqual((await adminPost('/coupons', { code: 'FLAT50', type: 'flat', value: '50', min_order: '400' })).status, 200);
+  assert.strictEqual((await adminPost('/coupons', { code: 'SHIPFREE', type: 'free_shipping' })).status, 200);
+  assert.strictEqual((await adminPost('/coupons', { code: 'OLD', type: 'percent', value: 5, ends_at: '2020-01-31' })).status, 200);
+  assert.strictEqual((await adminPost('/coupons', { code: 'PAUSED', type: 'percent', value: 5, is_active: '0' })).status, 200);
+
+  const products = await (await fetch(base + '/api/products')).json();
+  const rice = products.find((p) => p.slug === 'organic-brown-rice-1kg');
+  const items = [{ id: rice.id, qty: 1 }];
+  const plain = await (await post('/api/cart/quote', { items })).json();
+
+  // Percent with a ₹20 cap, code is case-insensitive.
+  const pct = await (await post('/api/cart/quote', { items, coupon: ' welcome10 ' })).json();
+  assert.strictEqual(pct.coupon.code, 'WELCOME10');
+  assert.strictEqual(pct.discount, Math.min(Math.floor(plain.subtotal / 1000) * 100, 2000));
+  assert.strictEqual(pct.discount % 100, 0);
+  assert.strictEqual(pct.total, plain.subtotal - pct.discount + plain.shipping);
+
+  const ship = await (await post('/api/cart/quote', { items, coupon: 'SHIPFREE' })).json();
+  assert.strictEqual(ship.shipping, 0);
+  assert.strictEqual(ship.total, plain.subtotal);
+
+  const min = await (await post('/api/cart/quote', { items, coupon: 'FLAT50' })).json();
+  if (plain.subtotal < 40000) { assert.match(min.coupon_error, /more to use this coupon/); assert.strictEqual(min.discount, 0); }
+  assert.match((await (await post('/api/cart/quote', { items, coupon: 'OLD' })).json()).coupon_error, /expired/);
+  assert.match((await (await post('/api/cart/quote', { items, coupon: 'PAUSED' })).json()).coupon_error, /not valid/);
+  assert.match((await (await post('/api/cart/quote', { items, coupon: 'NOPE' })).json()).coupon_error, /not valid/);
+
+  // Checkout refuses an invalid coupon instead of silently charging full price.
+  const refused = await post('/api/checkout', { customer, items, coupon: 'NOPE' });
+  assert.strictEqual(refused.status, 400);
+  assert.ok((await refused.json()).coupon_error);
+
+  const c2 = { ...customer, phone: '+91 91234 56789' };
+  const res = await post('/api/checkout', { customer: c2, items, coupon: 'welcome10' });
+  assert.strictEqual(res.status, 200);
+  const order = await res.json();
+  assert.strictEqual(order.amount, pct.total);
+  const sig = crypto.createHmac('sha256', SECRET).update(`${order.razorpay_order_id}|pay_c1`).digest('hex');
+  for (let i = 0; i < 2; i++) {
+    await post('/api/payment/verify', { razorpay_order_id: order.razorpay_order_id, razorpay_payment_id: 'pay_c1', razorpay_signature: sig });
+  }
+  const tracked = await (await fetch(`${base}/api/orders/track?order=${order.order_number}&phone=9123456789`)).json();
+  assert.strictEqual(tracked.discount, pct.discount);
+  assert.strictEqual(tracked.coupon_code, 'WELCOME10');
+
+  const list = await (await fetch(base + '/api/admin/coupons', { headers: { cookie } })).json();
+  const w = list.find((c) => c.code === 'WELCOME10');
+  assert.strictEqual(w.used_count, 1, 'counted once despite repeated verification');
+  assert.strictEqual(w.total_discount, pct.discount);
+  assert.strictEqual(list.find((c) => c.code === 'OLD').ends_at, '2020-01-31');
+
+  // Once per customer: same phone (any format) is refused, a different phone is fine.
+  const again = await post('/api/checkout', { customer: { ...customer, phone: '9123456789' }, items, coupon: 'WELCOME10' });
+  assert.strictEqual(again.status, 400);
+  assert.match((await again.json()).error, /already used/);
+  assert.strictEqual((await post('/api/checkout', { customer, items, coupon: 'WELCOME10' })).status, 200);
+
+  // Usage limit.
+  assert.strictEqual((await adminPost('/coupons/' + w.id, { ...w, max_discount: '20', usage_limit: 1, once_per_customer: w.once_per_customer, is_active: '1' }, 'PUT')).status, 200);
+  assert.match((await (await post('/api/cart/quote', { items, coupon: 'WELCOME10' })).json()).coupon_error, /fully redeemed/);
+  assert.strictEqual((await fetch(base + '/api/admin/coupons/' + w.id, { method: 'DELETE', headers: { cookie } })).status, 200);
+});

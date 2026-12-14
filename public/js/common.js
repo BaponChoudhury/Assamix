@@ -2,6 +2,12 @@
 (function () {
   const CART_KEY = 'assamix_cart_v1';
 
+  // Shareable links like /shop?coupon=WELCOME10 pre-fill the coupon at checkout.
+  try {
+    const c = new URLSearchParams(location.search).get('coupon');
+    if (c) sessionStorage.setItem('assamix_coupon', c.trim().toUpperCase().slice(0, 30));
+  } catch {}
+
   const icons = {
     leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="#c9a14a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
     cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>',

@@ -106,6 +106,81 @@ router.delete('/categories/:id', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- coupons ----------
+const COUPON_TYPES = ['percent', 'flat', 'free_shipping'];
+const istDate = (d) => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '');
+const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(v).getTime());
+const truthy = (v) => v === true || v === 'true' || v === '1' || v === 'on' || v === 1;
+
+function readCoupon(b) {
+  const code = String(b.code || '').trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { error: 'Code must be 3–30 letters, numbers, - or _ (no spaces)' };
+  const type = String(b.type || '');
+  if (!COUPON_TYPES.includes(type)) return { error: 'Choose a discount type' };
+  let value = 0;
+  if (type === 'percent') {
+    value = Math.trunc(Number(b.value));
+    if (!(value >= 1 && value <= 100)) return { error: 'Percent off must be between 1 and 100' };
+  } else if (type === 'flat') {
+    value = toPaise(b.value);
+    if (!(value > 0)) return { error: 'Enter the amount off in ₹' };
+  }
+  const min_order = toPaise(b.min_order || 0);
+  const max_discount = type === 'percent' ? toPaise(b.max_discount || 0) : 0;
+  if (Number.isNaN(min_order) || Number.isNaN(max_discount)) return { error: 'Amounts must be numbers' };
+  const usage_limit = Math.trunc(Number(b.usage_limit || 0));
+  if (!(usage_limit >= 0 && usage_limit <= 1_000_000)) return { error: 'Usage limit must be 0 or more' };
+  const starts = String(b.starts_at || '').trim();
+  const ends = String(b.ends_at || '').trim();
+  if ((starts && !isDate(starts)) || (ends && !isDate(ends))) return { error: 'Dates must be valid' };
+  if (starts && ends && ends < starts) return { error: 'End date is before the start date' };
+  return {
+    f: {
+      code, type, value, min_order, max_discount, usage_limit,
+      description: String(b.description || '').trim().slice(0, 200),
+      starts_at: starts ? `${starts}T00:00:00+05:30` : null,
+      ends_at: ends ? `${ends}T23:59:59+05:30` : null,
+      once_per_customer: truthy(b.once_per_customer) ? 1 : 0,
+      is_active: b.is_active === undefined || truthy(b.is_active) ? 1 : 0,
+    },
+  };
+}
+
+router.get('/coupons', wrap(async (req, res) => {
+  const rows = await query(`SELECT c.*,
+      (SELECT COALESCE(SUM(o.discount), 0)::bigint FROM orders o
+        WHERE o.coupon_code = c.code AND o.status IN ('paid','processing','shipped','delivered')) AS total_discount
+    FROM coupons c ORDER BY c.is_active DESC, c.created_at DESC, c.id DESC`);
+  res.json(rows.map((c) => ({ ...c, total_discount: Number(c.total_discount), starts_at: istDate(c.starts_at), ends_at: istDate(c.ends_at) })));
+}));
+
+const COUPON_COLS = ['code', 'description', 'type', 'value', 'min_order', 'max_discount', 'starts_at', 'ends_at', 'usage_limit', 'once_per_customer', 'is_active'];
+
+router.post('/coupons', wrap(async (req, res) => {
+  const { f, error } = readCoupon(req.body || {});
+  if (error) return res.status(400).json({ error });
+  if (await one('SELECT 1 FROM coupons WHERE code = $1', [f.code])) return res.status(400).json({ error: `Coupon ${f.code} already exists` });
+  const [r] = await query(`INSERT INTO coupons (${COUPON_COLS.join(', ')}) VALUES (${COUPON_COLS.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
+    COUPON_COLS.map((k) => f[k]));
+  res.json({ id: r.id });
+}));
+
+router.put('/coupons/:id', wrap(async (req, res) => {
+  const id = toId(req.params.id);
+  const { f, error } = readCoupon(req.body || {});
+  if (error) return res.status(400).json({ error });
+  if (await one('SELECT 1 FROM coupons WHERE code = $1 AND id != $2', [f.code, id])) return res.status(400).json({ error: `Coupon ${f.code} already exists` });
+  const r = await one(`UPDATE coupons SET ${COUPON_COLS.map((k, i) => `${k} = $${i + 1}`).join(', ')} WHERE id = $${COUPON_COLS.length + 1} RETURNING id`,
+    [...COUPON_COLS.map((k) => f[k]), id]);
+  if (!r) return res.status(404).json({ error: 'Coupon not found' });
+  res.json({ ok: true });
+}));
+
+router.delete('/coupons/:id', wrap(async (req, res) => {
+  await query('DELETE FROM coupons WHERE id = $1', [toId(req.params.id)]);
+  res.json({ ok: true });
+}));
+
 // ---------- products ----------
 router.get('/products', wrap(async (req, res) => {
   res.json(await query(`SELECT p.*, c.name AS category_name FROM products p
@@ -177,9 +252,9 @@ router.get('/orders', wrap(async (req, res) => {
   else if (req.query.status !== 'all') where.push("status NOT IN ('pending_payment','failed')");
   if (req.query.q) {
     const q = p(`%${String(req.query.q).slice(0, 80).replace(/[\\%_]/g, '\\$&')}%`);
-    where.push(`(order_number ILIKE ${q} OR customer_name ILIKE ${q} OR phone ILIKE ${q} OR email ILIKE ${q})`);
+    where.push(`(order_number ILIKE ${q} OR customer_name ILIKE ${q} OR phone ILIKE ${q} OR email ILIKE ${q} OR coupon_code ILIKE ${q})`);
   }
-  res.json(await query(`SELECT id, order_number, customer_name, phone, city, total, status, created_at,
+  res.json(await query(`SELECT id, order_number, customer_name, phone, city, total, discount, coupon_code, status, created_at,
       (SELECT COALESCE(SUM(quantity), 0)::int FROM order_items WHERE order_id = orders.id) AS item_count
     FROM orders ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT 500`, params));
 }));

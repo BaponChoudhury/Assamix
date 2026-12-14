@@ -31,7 +31,7 @@
   if (!localStorage.getItem(tracked)) {
     localStorage.setItem(tracked, '1');
     Assamix.track('purchase', o.items.map((i) => ({ product_id: i.product_id, name: i.name, unit: i.unit, price: i.price, qty: i.quantity })),
-      { transaction_id: o.order_number, value: o.total / 100, shipping: o.shipping / 100 });
+      { transaction_id: o.order_number, value: o.total / 100, shipping: o.shipping / 100, ...(o.coupon_code ? { coupon: o.coupon_code } : {}) });
   }
   root.innerHTML = `
     <div class="card center" style="padding:2.5rem">
@@ -45,6 +45,7 @@
       <h3>Order details</h3>
       <div class="mini-items">${o.items.map((i) => `<div><span>${esc(i.name)} ${i.unit ? `(${esc(i.unit)})` : ''} × ${i.quantity}</span><span>${rupees(i.price * i.quantity)}</span></div>`).join('')}</div>
       <div class="summary-row"><span>Subtotal</span><span>${rupees(o.subtotal)}</span></div>
+      ${o.discount ? `<div class="summary-row discount"><span>Discount (${esc(o.coupon_code)})</span><span>−${rupees(o.discount)}</span></div>` : ''}
       <div class="summary-row"><span>Shipping</span><span>${o.shipping ? rupees(o.shipping) : 'Free'}</span></div>
       <div class="summary-row total"><span>Total paid</span><span>${rupees(o.total)}</span></div>
       <p class="muted" style="margin-top:1rem;font-size:.9rem">Delivering to ${esc(o.city)}, ${esc(o.state)} – ${esc(o.pincode)}</p>

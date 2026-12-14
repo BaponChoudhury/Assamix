@@ -59,9 +59,9 @@ router.get('/products/:slug', wrap(async (req, res) => {
 // Price a cart (used by the cart and checkout pages).
 router.post('/cart/quote', wrap(async (req, res) => {
   try {
-    res.json(await priceCart(req.body?.items));
+    res.json(await priceCart(req.body?.items, { coupon: req.body?.coupon, phone: req.body?.phone }));
   } catch (err) {
-    if (err instanceof CartError) return res.json({ items: [], problems: [], subtotal: 0, shipping: 0, total: 0 });
+    if (err instanceof CartError) return res.json({ items: [], problems: [], subtotal: 0, discount: 0, shipping: 0, total: 0, coupon: null, coupon_error: null });
     throw err;
   }
 }));
@@ -99,12 +99,13 @@ router.post('/checkout', wrap(async (req, res) => {
 
   let cart;
   try {
-    cart = await priceCart(req.body?.items);
+    cart = await priceCart(req.body?.items, { coupon: req.body?.coupon, phone: customer.phone });
   } catch (err) {
     if (err instanceof CartError) return res.status(400).json({ error: err.message });
     throw err;
   }
   if (cart.problems.length) return res.status(409).json({ error: 'Some items in your cart need attention', problems: cart.problems });
+  if (cart.coupon_error) return res.status(400).json({ error: cart.coupon_error, coupon_error: cart.coupon_error });
   if (cart.total < 100) return res.status(400).json({ error: 'Order total is too low' });
 
   const order = await createPendingOrder(customer, cart);
@@ -112,7 +113,7 @@ router.post('/checkout', wrap(async (req, res) => {
     const rzpOrder = await rzp.createOrder({
       amount: cart.total,
       receipt: order.order_number,
-      notes: { order_number: order.order_number },
+      notes: { order_number: order.order_number, ...(cart.coupon ? { coupon: cart.coupon.code } : {}) },
     });
     await query('UPDATE orders SET razorpay_order_id = $1 WHERE id = $2', [rzpOrder.id, order.id]);
     res.json({
@@ -158,7 +159,7 @@ router.get('/orders/track', wrap(async (req, res) => {
   res.json({
     order_number: o.order_number, status: o.status, created_at: o.created_at, paid_at: o.paid_at,
     customer_name: o.customer_name, city: o.city, state: o.state, pincode: o.pincode,
-    subtotal: o.subtotal, shipping: o.shipping, total: o.total, tracking_info: o.tracking_info,
+    subtotal: o.subtotal, discount: o.discount, coupon_code: o.coupon_code, shipping: o.shipping, total: o.total, tracking_info: o.tracking_info,
     items: o.items.map((i) => ({ product_id: i.product_id, name: i.name, unit: i.unit, price: i.price, quantity: i.quantity })),
   });
 }));
